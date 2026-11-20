@@ -19,13 +19,25 @@ import { cn } from '@/lib/utils';
 // brand's own /status range says otherwise.
 const DATA_FLOOR = '2026-04-01';
 
-function toISODate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+// Date <-> "YYYY-MM-DD" conversions MUST stay in local time, not UTC — the
+// calendar picker selects a LOCAL calendar day (midnight local time). For
+// any timezone ahead of UTC (e.g. IST), `d.toISOString()` shifts that back
+// into the previous UTC day, so the brand/API would silently get a range
+// one day earlier than what was actually clicked. `new Date("YYYY-MM-DD")`
+// has the same problem in reverse: it's parsed as UTC midnight, which can
+// roll onto the wrong local day for timezones behind UTC.
+export function toISODate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
-function fromISODate(s?: string | null): Date | undefined {
+export function fromISODate(s?: string | null): Date | undefined {
   if (!s) return undefined;
-  const d = new Date(s);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return isNaN(d.getTime()) ? undefined : d;
 }
 
