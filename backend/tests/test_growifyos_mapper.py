@@ -69,6 +69,45 @@ def test_missing_numeric_fields_coerce_to_zero_not_error():
     assert row["CPM (cost per 1,000 impressions)"] == 0
 
 
+# ── map_meta_products — null productId / unmatchedRef ────────────────────
+# GrowifyOS sends productId=null when a Meta item has no Shopify match; the
+# raw Meta ID is in unmatchedRef instead. That's real spend with zero
+# Shopify revenue, not a row to drop or silently merge with others.
+
+def test_null_product_id_falls_back_to_unmatched_ref():
+    rows = [{
+        "productId": None, "unmatchedRef": "999888777",
+        "metaProductId": "999888777, Some Ad", "monthLabel": "2026-04-01 - 2026-04-30",
+        "amountSpent": 50, "landingPageViews": 0, "ctr": 0, "cpm": 0,
+    }]
+    df = map_meta_products(rows)
+    assert len(df) == 1
+    assert df.iloc[0]["Product ID"] == "unmatched:999888777"
+    assert df.iloc[0]["Amount spent (INR)"] == 50
+
+
+def test_distinct_unmatched_rows_stay_separate_not_collapsed_into_one():
+    rows = [
+        {"productId": None, "unmatchedRef": "111", "metaProductId": "111, A",
+         "monthLabel": "2026-04-01 - 2026-04-30", "amountSpent": 10, "landingPageViews": 0, "ctr": 0, "cpm": 0},
+        {"productId": None, "unmatchedRef": "222", "metaProductId": "222, B",
+         "monthLabel": "2026-04-01 - 2026-04-30", "amountSpent": 20, "landingPageViews": 0, "ctr": 0, "cpm": 0},
+    ]
+    df = map_meta_products(rows)
+    assert set(df["Product ID"]) == {"unmatched:111", "unmatched:222"}
+    assert len(df) == 2
+
+
+def test_both_product_id_and_unmatched_ref_missing_drops_the_row():
+    rows = [{
+        "productId": None, "unmatchedRef": None,
+        "metaProductId": "orphan", "monthLabel": "2026-04-01 - 2026-04-30",
+        "amountSpent": 5, "landingPageViews": 0, "ctr": 0, "cpm": 0,
+    }]
+    df = map_meta_products(rows)
+    assert len(df) == 0
+
+
 # ── map_shopify_variants ──────────────────────────────────────────────────
 
 def test_empty_rows_returns_empty_dataframe_with_correct_columns():
@@ -246,6 +285,23 @@ def test_google_missing_title_falls_back_to_unknown_product():
     rows = [_google_row(productTitle=None)]
     df = map_google_products(rows)
     assert df.iloc[0]["Product Title"] == "Unknown Product"
+
+
+# ── map_google_products — null productId / unmatchedRef ──────────────────
+# Same contract as map_meta_products(): productId=null means no Shopify
+# match, with the raw Google ID in unmatchedRef instead.
+
+def test_google_null_product_id_falls_back_to_unmatched_ref():
+    rows = [_google_row(productId=None, unmatchedRef="shopify_zz_unmatched_1")]
+    df = map_google_products(rows)
+    assert len(df) == 1
+    assert df.iloc[0]["Product ID"] == "unmatched:shopify_zz_unmatched_1"
+
+
+def test_google_both_product_id_and_unmatched_ref_missing_drops_the_row():
+    rows = [_google_row(productId=None, unmatchedRef=None)]
+    df = map_google_products(rows)
+    assert len(df) == 0
 
 
 # ── summarize_google_totals ─────────────────────────────────────────────

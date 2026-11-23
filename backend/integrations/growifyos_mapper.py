@@ -36,13 +36,37 @@ def _split_meta_title(meta_product_id) -> str:
     return s or "Unknown Product"
 
 
+def _resolve_product_id(row) -> str | None:
+    """productId is null when GrowifyOS couldn't match a Meta/Google item to
+    any Shopify product — the raw Meta/Google ID is in unmatchedRef instead.
+    That's real ad spend that earned zero Shopify revenue (or was spent on
+    something Shopify has no record of), not a row to silently merge away —
+    `.astype(str)` on a null would turn it into the literal string "None"
+    and collapse every unmatched item across the whole account into one
+    fake shared row. Prefix with "unmatched:" so it keeps its own identity
+    and can never collide with a real numeric Shopify product ID."""
+    pid = row.get("productId")
+    if pd.notna(pid) and str(pid).strip():
+        return str(pid)
+    ref = row.get("unmatchedRef")
+    if pd.notna(ref) and str(ref).strip():
+        return f"unmatched:{ref}"
+    return None
+
+
 def map_meta_products(rows: list) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=META_COLUMNS)
 
     df = pd.DataFrame(rows)
+    # Resolve Product ID (and filter unresolved rows) LAST, against the
+    # finished `out` frame — not before building it. Building `out` first
+    # with direct column access means a genuinely wrong-shaped response
+    # (missing monthLabel/amountSpent entirely, not just a documented null
+    # productId) still raises here, same as before, instead of being
+    # silently swallowed as "just another unmatched row."
     out = pd.DataFrame({
-        "Product ID": df["productId"].astype(str),
+        "Product ID": df.apply(_resolve_product_id, axis=1),
         "Product Title": df["metaProductId"].apply(_split_meta_title),
         # monthLabel is a "YYYY-MM-DD - YYYY-MM-DD" range string — the exact
         # format analytics.parse_month_start()/make_month_label() already parse.
@@ -52,6 +76,7 @@ def map_meta_products(rows: list) -> pd.DataFrame:
         "CTR (all)": pd.to_numeric(df["ctr"], errors="coerce").fillna(0),
         "CPM (cost per 1,000 impressions)": pd.to_numeric(df["cpm"], errors="coerce").fillna(0),
     })
+    out = out[out["Product ID"].notna()]
     return out[META_COLUMNS].reset_index(drop=True)
 
 
@@ -104,8 +129,12 @@ def map_google_products(rows: list) -> pd.DataFrame:
         return pd.DataFrame(columns=GOOGLE_COLUMNS)
 
     df = pd.DataFrame(rows)
+    # Same ordering reasoning as map_meta_products(): resolve/filter Product
+    # ID against the finished `out` frame, not before building it, so a
+    # wrong-shaped response (missing monthLabel entirely) still raises here
+    # instead of being silently treated as "just another unmatched row."
     out = pd.DataFrame({
-        "Product ID": df["productId"].astype(str),
+        "Product ID": df.apply(_resolve_product_id, axis=1),
         # run_overall_view() requires this column on the Google df whenever one
         # is passed in (it's aggregated with .agg({..., "Google Item ID": "first"})) —
         # always carry it, unlike the CSV path's regex-parsed version, the API
@@ -116,6 +145,7 @@ def map_google_products(rows: list) -> pd.DataFrame:
         "Cost": pd.to_numeric(df["amountSpent"], errors="coerce").fillna(0),
         "Conversions": pd.to_numeric(df["conversions"], errors="coerce").fillna(0) if "conversions" in df.columns else 0,
     })
+    out = out[out["Product ID"].notna()]
     return out[GOOGLE_COLUMNS].reset_index(drop=True)
 
 
