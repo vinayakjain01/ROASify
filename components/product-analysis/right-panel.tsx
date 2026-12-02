@@ -21,18 +21,6 @@ export function ProductAnalysisPanel() {
   const totalGoogle  = products.reduce((s, p) => s + p.googleCost, 0);
   const totalItems   = products.reduce((s, p) => s + p.itemsSold,  0);
 
-  // Self-calculated, catalog-scoped Meta ROAS — GrowifyOS's /meta-totals
-  // conversionValue isn't reliable for Meta (comes back 0 for some brands),
-  // so instead of trusting that field we derive ROAS from data we already
-  // merge and trust: Shopify revenue of only the products that have Meta
-  // spend, divided by that same Meta spend. This is catalog/product-level
-  // only (same scope as "Avg Meta Spend" above), not account-wide like
-  // metaOverall.totalSpend below — a product can also carry Google spend,
-  // so this isn't a strict per-channel attribution, just the closest
-  // trustworthy approximation.
-  const metaMatchedRevenue = products.filter(p => p.metaSpend > 0).reduce((s, p) => s + p.revenue, 0);
-  const metaProductRoas    = totalMeta > 0 ? metaMatchedRevenue / totalMeta : 0;
-
   const overallRoi = totalSpend > 0 ? totalRevenue / totalSpend : 0;
   const avgSpend   = count > 0 ? totalSpend   / count : 0;
   const avgRevenue = count > 0 ? totalRevenue / count : 0;
@@ -120,16 +108,16 @@ export function ProductAnalysisPanel() {
       )}
 
       {/* Account-wide Meta figures — non-catalog campaigns included, unlike
-          "Avg Meta Spend" above which is only the catalog/product slice.
-          ROAS here is self-calculated (see metaProductRoas above), not read
-          from GrowifyOS's /meta-totals conversionValue — that field comes
-          back 0 for some brands, unlike Google's equivalent which is fine. */}
-      {isLive && (metaOverall || totalMeta > 0) && (
+          "Avg Meta Spend" above which is only the catalog/product slice. */}
+      {isLive && metaOverall && (
         <PanelSection title="Meta Ads — account total">
           <div className="space-y-1">
-            {metaOverall && <PanelRow label="Overall Meta Spend" value={inr(metaOverall.totalSpend)} />}
-            <PanelRow label="Meta ROAS (catalog products)" value={roi(metaProductRoas)} />
-            {metaOverall && <PanelRow label="Product-level share" value={`${metaOverall.productLevelSharePct.toFixed(1)}%`} />}
+            <PanelRow label="Overall Meta Spend" value={inr(metaOverall.totalSpend)} />
+            <PanelRow
+              label="Overall Meta ROAS"
+              value={roi(metaOverall.totalSpend > 0 ? metaOverall.totalConversionValue / metaOverall.totalSpend : 0)}
+            />
+            <PanelRow label="Product-level share" value={`${metaOverall.productLevelSharePct.toFixed(1)}%`} />
           </div>
         </PanelSection>
       )}
