@@ -265,7 +265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currency, setCurrencyRaw] = useState<CurrencyCode>("INR");
 
   // ── Live Sync state ──────────────────────────────────────────────────
-  const [dataSource, setDataSource]       = useState<DataSource>("upload");
+  const [dataSource, setDataSource]       = useState<DataSource>("live");
   const [selectedBrand, setSelectedBrandRaw] = useState<string | null>(null);
   const [dateRange, setDateRange]         = useState<LiveDateRange>({});
   const [syncStatus, setSyncStatus]       = useState<any | null>(null);
